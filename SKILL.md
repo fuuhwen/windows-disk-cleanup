@@ -6,7 +6,7 @@ description: "当用户想清理 Windows 10/11 的 C 盘、腾出系统盘空间
 # Windows 磁盘清理与迁移（windows-disk-cleanup）
 
 面向 Windows 10 / 11 的通用 C 盘清理与迁移 skill。**先只读诊断，再给中文计划，用户确认一次，一次 UAC 跑完，最后逐项核对。**
-默认档（B）：用户只做一次多选确认，管理员操作打包成一次 UAC；不逐项追问、不反复提权。只依赖 Windows 自带的 Windows PowerShell 5.1（Win10/11 均内置），不需要 Node、Python、git 或第三方清理工具。
+默认档（B）：用户只做一次多选确认，管理员操作打包成一次 UAC；不逐项追问、不反复提权。只依赖 Windows 自带的 Windows PowerShell 5.1（Win10/11 均内置），不需要 Node、Python、git 或第三方清理工具。机器上装了 PowerShell 7（`pwsh`）时优先用 `pwsh` 运行（更快、UTF-8 更省心）；没装就用系统自带的 5.1，脚本对两者都兼容。
 
 ## 适用 / 不适用
 
@@ -22,10 +22,11 @@ description: "当用户想清理 Windows 10/11 的 C 盘、腾出系统盘空间
 
 ```powershell
 $S = "<skill目录>\scripts"      # 例如 $env:USERPROFILE\.dsh\skills\windows-disk-cleanup\scripts
-powershell -NoProfile -ExecutionPolicy Bypass -File "$S\diagnose.ps1" -TargetDrive D:
-powershell -NoProfile -ExecutionPolicy Bypass -File "$S\plan.ps1" -TargetDrive D:
+$PS = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }   # 有 PowerShell 7 用 7，否则用 5.1
+& $PS -NoProfile -ExecutionPolicy Bypass -File "$S\diagnose.ps1" -TargetDrive D:
+& $PS -NoProfile -ExecutionPolicy Bypass -File "$S\plan.ps1" -TargetDrive D:
 # 把 plan.md 的摘要用中文告诉用户，等用户一次勾选/确认
-powershell -NoProfile -ExecutionPolicy Bypass -File "$S\execute.ps1" -Yes -Select "default"
+& $PS -NoProfile -ExecutionPolicy Bypass -File "$S\execute.ps1" -Yes -Select "default"
 ```
 
 - 不传 `-TargetDrive` 时，诊断会自动选空间最大的非系统固定盘；之后计划沿用该选择。
@@ -77,7 +78,7 @@ token 用逗号或空格分隔，大小写不敏感。`plan.md` 每项都带 `[x
 - 被占用的文件直接跳过并标 `partial`，不要为了删除去强杀用户进程；确实需要关闭程序/重启 explorer 时先告知用户。
 - 不改系统还原、页面文件、休眠文件、`System Volume Information`、`$RECYCLE.BIN`；不碰 Windows 目录里清单之外的内容。
 - 已删除的文件不可恢复（默认不进回收站）；迁移可用 `undo.ps1` 撤销。撤销只针对 `result.json` 中 `status=done` 的迁移与存储感知设置。
-- 含中文的 `.ps1` 必须保存为 **UTF-8 with BOM**（Windows PowerShell 5.1 会把无 BOM 的 UTF-8 当 ANSI 读，导致语法错误）；纯 ASCII 脚本无所谓。修改脚本后要重新确认 BOM。
+- 含中文的 `.ps1` 保持 **UTF-8 with BOM**（Windows PowerShell 5.1 会把无 BOM 的 UTF-8 当 ANSI 读，导致语法错误；PowerShell 7 不受影响）；纯 ASCII 脚本无所谓。修改脚本后要重新确认 BOM。
 
 ## 流程与脚本参数
 
@@ -98,7 +99,7 @@ token 用逗号或空格分隔，大小写不敏感。`plan.md` 每项都带 `[x
 
 ### 4) execute.ps1
 参数：`-Plan <plan.json>`（默认 `latest.txt` 下的 plan.json）、`-Select <tokens>`、`-DryRun`、`-Yes`。
-流程：解析选择 → 打印清单 →（无 `-Yes` 时 y/N 确认）→ 不需要管理员的项本地执行 → 需要管理员的项写入 `elevated-request.json`，`Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden` **一次 UAC** 跑完 → 合并写 `result.json`、`execute.log`，并更新 `profile.json`（targetDrive、lastSelected、lastModules、migrations、history）。
+流程：解析选择 → 打印清单 →（无 `-Yes` 时 y/N 确认）→ 不需要管理员的项本地执行 → 需要管理员的项写入 `elevated-request.json`，`Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden` **一次 UAC** 跑完（提权 worker 固定用系统自带的 5.1，UAC 行为稳定）→ 合并写 `result.json`、`execute.log`，并更新 `profile.json`（targetDrive、lastSelected、lastModules、migrations、history）。
 - 退出码 0 = 正常结束（含用户取消）；2 = 参数/文件问题。
 - 用户取消 UAC：管理员项标 `failed`（message 说明 UAC 未完成），非管理员项照常完成。如实汇报；最多再试一次并提示用户点"是"，不要反复弹窗。
 - 读 `result.json` 的 `summary`（done / partial / failed / skipped、freedBytes、movedBytes）和每项 `message` 核对后再汇报。

@@ -5,7 +5,7 @@
 ## 0. 环境检查（只读）
 
 ```powershell
-$PSVersionTable.PSVersion                 # Windows PowerShell 5.1 即可
+$PSVersionTable.PSVersion                 # Windows PowerShell 5.1 或 PowerShell 7（pwsh）均可；装了 pwsh 优先用它
 [Security.Principal.WindowsIdentity]::GetCurrent().Name
 ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}

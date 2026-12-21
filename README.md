@@ -8,7 +8,7 @@
 
 ## 特点
 
-- **通用**：只依赖 Win10/11 自带的 Windows PowerShell 5.1；不绑定某一台电脑、不绑定某个盘符（默认自动挑最大的非系统固定盘，可 `-TargetDrive D:` 指定）。
+- **通用**：只依赖 Win10/11 自带的 Windows PowerShell 5.1；装了 PowerShell 7（`pwsh`）时优先用 pwsh（更快、UTF-8 更省心），两者都兼容。不绑定某一台电脑、不绑定某个盘符（默认自动挑最大的非系统固定盘，可 `-TargetDrive D:` 指定）。
 - **默认档 B**：只问一次（多选确认），管理员操作合并成**一次 UAC**；不逐项追问。
 - **三个可独立调用的模块**：`clean` 清理、`migrate` 迁移、`settings` 系统设置。
 - **只读优先**：诊断和计划都不改任何东西；支持 `-DryRun` 干跑。
@@ -31,26 +31,27 @@
 
 ```powershell
 $S = "$env:USERPROFILE\.dsh\skills\windows-disk-cleanup\scripts"
+$PS = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }   # 有 PowerShell 7 用 7，否则用 5.1
 
 # 1) 只读诊断（约 1–3 分钟；不加 -TargetDrive 会自动挑盘）
-powershell -NoProfile -ExecutionPolicy Bypass -File "$S\diagnose.ps1" -TargetDrive D:
+& $PS -NoProfile -ExecutionPolicy Bypass -File "$S\diagnose.ps1" -TargetDrive D:
 
 # 2) 生成中文计划（看 plan.md 里的 [x]/[ ]、大小、目标、风险）
-powershell -NoProfile -ExecutionPolicy Bypass -File "$S\plan.ps1" -TargetDrive D:
+& $PS -NoProfile -ExecutionPolicy Bypass -File "$S\plan.ps1" -TargetDrive D:
 
 # 3) 干跑（可选，什么都不改）
-powershell -NoProfile -ExecutionPolicy Bypass -File "$S\execute.ps1" -DryRun
+& $PS -NoProfile -ExecutionPolicy Bypass -File "$S\execute.ps1" -DryRun
 
 # 4) 执行（默认勾选；会弹一次 UAC）
-powershell -NoProfile -ExecutionPolicy Bypass -File "$S\execute.ps1" -Yes
+& $PS -NoProfile -ExecutionPolicy Bypass -File "$S\execute.ps1" -Yes
 
 # 只清理：-Select "module:clean"
 # 只迁移文档和下载：-Select "migrate:folder:Documents,migrate:folder:Downloads"
 # 只开启存储感知：-Select "module:settings"
 
 # 5) 撤销迁移（默认最新一次运行；可加 -DryRun 先看）
-powershell -NoProfile -ExecutionPolicy Bypass -File "$S\undo.ps1" -Yes
-powershell -NoProfile -ExecutionPolicy Bypass -File "$S\undo.ps1" -UndoStorageSense -Yes
+& $PS -NoProfile -ExecutionPolicy Bypass -File "$S\undo.ps1" -Yes
+& $PS -NoProfile -ExecutionPolicy Bypass -File "$S\undo.ps1" -UndoStorageSense -Yes
 ```
 
 通过 agent 使用时不用记这些：直接说"帮我清一下 C 盘 / 把微信迁到 D 盘 / 把程序也搬过去"即可，agent 按 `SKILL.md` 走流程。
@@ -105,7 +106,10 @@ A：不会。只清理系统缓存和迁移（搬走 + junction），不调用�
 A：不会。仓库里没有任何个人路径或档案；本机 profile 只在 `%LOCALAPPDATA%\WindowsDiskCleanup\profile.json`。
 
 **Q：为什么提示乱码/脚本报语法错误？**
-A：Windows PowerShell 5.1 需要含中文的 `.ps1` 带 UTF-8 BOM。修改脚本后请保持 BOM（本仓库已带）。
+A：Windows PowerShell 5.1 需要含中文的 `.ps1` 带 UTF-8 BOM。修改脚本后请保持 BOM（本仓库已带）；PowerShell 7（`pwsh`）不受 BOM 影响。
+
+**Q：可以用 PowerShell 7 吗？**
+A：可以，六个脚本在 5.1 和 7 下都测过（解析、计划、干跑）。装了 pwsh 时上面的 `$PS` 会自动选它；提权那一步仍由系统自带的 `powershell.exe` 执行，行为不变。
 
 **Q：能只删某个目标吗？**
 A：可以：`plan.ps1 -Modules clean` 后用 `-Select "clean:nvidia_dxcache"` 之类精确 id；或手动看 `plan.md` 的 id。
